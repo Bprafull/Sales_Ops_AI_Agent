@@ -1,0 +1,25 @@
+[project]
+name = "sales-ops-ai-agent"
+version = "1.0.0"
+description = "Sales_Ops_AI_Agent - an operational SalesOps agent with guardrails, evals, HITL, tracing and monitoring."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "langchain>=1.0.0",
+    "langchain-openai>=0.3.0",
+    "python-dotenv>=1.0.1",
+    "streamlit>=1.40.0",
+]
+
+# Three console entry points: the agent, the eval suite, the monitoring report.
+[project.scripts]
+salesops-agent = "sales_ops_ai_agent.cli:main"
+evaluate = "sales_ops_ai_agent.evaluate:main"
+generate-monitoring-report = "sales_ops_ai_agent.report:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/sales_ops_ai_agent"]

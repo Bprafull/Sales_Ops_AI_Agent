@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+.state/
+logs/*.jsonl
+traces/*.json
+reports/*.md
+reports/*.json
+reports/*.csv
+reports/*.html
+.DS_Store
+.pytest_cache/
