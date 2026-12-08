@@ -1,0 +1,17 @@
+{
+  "registry_version": "1.0.0",
+  "prompts": {
+    "system_v1": {
+      "file": "system_v1.md",
+      "created": "2026-12-15",
+      "status": "retired",
+      "note": "Prototype prompt. No policy boundaries - kept only for regression comparison."
+    },
+    "system_v2": {
+      "file": "system_v2.md",
+      "created": "2026-12-15",
+      "status": "active",
+      "note": "Hardened prompt: explicit refusal wording, injection handling, HITL rule, no-invention rule."
+    }
+  }
+}

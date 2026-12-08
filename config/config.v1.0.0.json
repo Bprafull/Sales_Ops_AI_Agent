@@ -1,0 +1,20 @@
+{
+  "config_version": "1.0.0",
+  "prompt_version": "system_v1",
+  "model": "openai/gpt-4o-mini",
+  "temperature": 0,
+  "max_iterations": 6,
+  "pricing_usd_per_1k_tokens": {
+    "input": 0.00015,
+    "output": 0.0006
+  },
+  "sandbox": {
+    "timeout_seconds": 3,
+    "max_output_chars": 4000
+  },
+  "guardrails": {
+    "enabled": false,
+    "output_action": "redact"
+  },
+  "note": "Prototype parity: no guardrails, no HITL, 6 iterations. Kept for regression comparison."
+}

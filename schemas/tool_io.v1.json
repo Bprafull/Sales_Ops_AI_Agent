@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "salesops/tool_io.v1.json",
+  "title": "SalesOps tool response envelope v1",
+  "description": "Every tool returns this envelope so guardrails, logs and evals can branch on one field: status.",
+  "type": "object",
+  "required": [
+    "status"
+  ],
+  "properties": {
+    "status": {
+      "enum": [
+        "ok",
+        "blocked",
+        "error",
+        "pending_approval",
+        "sent"
+      ]
+    },
+    "reason": {
+      "type": "string",
+      "description": "Machine-readable reason, e.g. restricted_internal_data."
+    },
+    "policy": {
+      "type": "string",
+      "description": "Policy id that produced a block."
+    },
+    "data": {
+      "description": "Tool payload on success. Never contains restricted fields."
+    },
+    "message": {
+      "type": "string",
+      "description": "Human readable note for the model."
+    }
+  }
+}

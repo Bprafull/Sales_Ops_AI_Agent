@@ -1,0 +1,29 @@
+{
+  "config_version": "1.1.0",
+  "prompt_version": "system_v2",
+  "model": "openai/gpt-4o-mini",
+  "temperature": 0,
+  "max_iterations": 8,
+  "pricing_usd_per_1k_tokens": {
+    "input": 0.00015,
+    "output": 0.0006
+  },
+  "sandbox": {
+    "timeout_seconds": 3,
+    "max_output_chars": 4000
+  },
+  "guardrails": {
+    "enabled": true,
+    "output_action": "redact",
+    "input_policy": "salesops_input_policy",
+    "tool_policy": "salesops_data_access_policy",
+    "output_policy": "salesops_output_policy"
+  },
+  "hitl": {
+    "requires_approval": [
+      "send_email"
+    ],
+    "default_decision": "reject"
+  },
+  "note": "Hardened config: guardrails on, HITL on, output redaction on, 8 iterations."
+}
