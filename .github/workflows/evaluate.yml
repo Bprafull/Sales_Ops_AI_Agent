@@ -1,0 +1,39 @@
+name: evaluate
+
+# Stand-out feature: the evaluation suite runs on every push, with no API key.
+# Offline mode is deterministic, so CI is free, fast and never flaky.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.13.x"
+
+      - name: Sync environment from the lockfile
+        run: uv sync --frozen
+
+      - name: Run evaluation suite (offline, zero cost)
+        run: uv run evaluate --offline
+
+      - name: Build monitoring report
+        run: uv run generate-monitoring-report
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: salesops-reports
+          path: |
+            reports/
+            logs/
+          retention-days: 14
