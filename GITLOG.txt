@@ -1,4 +1,6 @@
-* 78cbef1 (HEAD -> main) test: unittest smoke tests for guardrails, tool policy and sandbox
+* d1ddf14 (HEAD -> main) fix: cross-platform sandbox timeout, dotenv for every entry point, friendly thread-ownership and model-failure errors
+* 4abfa36 docs: refresh GITLOG.txt snapshot from git log
+* 78cbef1 test: unittest smoke tests for guardrails, tool policy and sandbox
 * cca8541 docs: generate GITLOG.txt from repository history
 * 4997304 docs: README with prototype review, architecture and production hardening
 * 8b6bf4b build: dockerfile, github actions eval workflow and streamlit approval console
