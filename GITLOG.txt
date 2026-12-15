@@ -1,0 +1,13 @@
+* f59c2f1 (HEAD -> main) docs: generate GITLOG.txt from repository history
+* 4997304 docs: README with prototype review, architecture and production hardening
+* 8b6bf4b build: dockerfile, github actions eval workflow and streamlit approval console
+* d0fd5eb feat(agent): end-to-end run pipeline and local CLI entry point
+* af59b28 test(eval): 13-task evaluation suite with markdown, json and csv reports
+* 2bca139 feat(observability): jsonl run logs, trace artifacts and monitoring report
+* 5a01472 feat(state): sqlite users/sessions/threads with memory isolation on read
+* ef5f270 feat(hitl): block send_email until a human approves the run
+* 84a0541 feat(sandbox): AST-validated analysis tool over approved CRM data only
+* b7897fe feat(guardrails): input, tool and output policy layers plus run context
+* c2f774d refactor(tools): split the notebook tools into guarded CRM, internal and email modules
+* e6e112b feat(config): extract versioned prompts (v1/v2) and versioned configs (1.0.0/1.1.0)
+* fbc1674 chore: initial project structure, mock CRM data, uv lockfile
