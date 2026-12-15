@@ -113,6 +113,8 @@ def analyze_crm_data(code: str) -> str:
 
     Example: round(sum(o['amount_usd'] for o in opportunities) / len(opportunities), 2)
     Allowed: arithmetic, comprehensions, len/sum/min/max/sorted/round. No imports, no I/O, no network.
+    Warning: accounts may have health_score, contract_start or contract_end set to None - filter
+    with `a['health_score'] is not None` before comparing or summing.
     """
     def body() -> dict:
         try:

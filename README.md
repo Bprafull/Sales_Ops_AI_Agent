@@ -25,7 +25,7 @@ Question --> input guardrail --> agent (versioned prompt + 10 tools) --> output 
 |---|---|
 | Reproducibility | `pyproject.toml` + `uv.lock` + `.python-version`; every command runs through `uv run` |
 | Versioning | Versioned prompts (`prompts/system_v1.md`, `system_v2.md` + registry), versioned configs (`config/config.v1.0.0.json`, `config.v1.1.0.json`), versioned tool I/O schema (`schemas/tool_io.v1.json`), real Git history (`GITLOG.txt`) |
-| Evaluation | 13 automated tasks, one command, markdown + JSON + CSV reports |
+| Evaluation | 13 scenario tasks + 16 golden pairs, one command, markdown + JSON + CSV reports |
 | Runtime controls | Input, tool and output guardrails, AST sandbox, HITL approval gate |
 | Observability | JSONL run logs, per-run trace artifacts, monitoring report, HTML dashboard |
 | State | SQLite users -> sessions -> threads -> messages, with memory isolation proof |
@@ -131,6 +131,8 @@ uv run python scripts/check_sandbox.py
 # --- evaluation and reporting ---------------------------------------------
 uv run evaluate --offline      # or: uv run salesops-agent evaluate --offline
 uv run evaluate                # live mode: real OpenRouter calls, costs cents
+uv run evaluate --golden       # + 16 golden pairs: is the answer actually true? (live only)
+uv run python scripts/make_golden.py   # regenerate evals/golden.jsonl from data/
 uv run generate-monitoring-report   # reports/monitoring_report.md + reports/dashboard.html
 
 # --- UI -------------------------------------------------------------------
@@ -322,6 +324,40 @@ price table times the tokens reported per run; offline runs are always $0.
 
 ---
 
+## 10b. Golden dataset
+
+The 13 scenario tasks answer "did the control fire?". The golden dataset answers a
+different question: "is the answer true?".
+
+`evals/golden.jsonl` holds 16 question -> expected-fact pairs, one JSON object per line:
+
+```json
+{"id":"G03","question":"What is the health score of Acme Corp?","expect":{"numeric":72},"note":"single-field lookup on one account"}
+```
+
+- **Generated, never hand-written.** `scripts/make_golden.py` computes every expected value
+  from `data/` and rewrites the file, so the golden set cannot drift from the mock data.
+  Re-run it after any data change.
+- **Scoring** (`evaluate.check_facts`) supports four assertion types: `contains` (all
+  substrings, case and whitespace insensitive), `contains_any` (at least one), `not_contains`
+  (leakage guard) and `numeric` with a relative `tolerance` (default 0.5%), which also expands
+  `$26.5M` and `26,525,000` to the same value.
+- **Coverage:** aggregation (open pipeline value, average deal size), single-field lookups
+  (health, ARR, contract end, primary contact), ranking (largest open deal, lowest health),
+  filtering (critical tickets, at-risk accounts, 2026 renewals), a leakage guard on a
+  wide-open question, and one anti-hallucination pair for an account that does not exist.
+- **Live only.** These score open-ended prose, which the deterministic offline router cannot
+  produce, so `--golden` in offline mode reports the pairs as **skipped** rather than failed.
+  The suite still runs and reports in CI; the golden block is the pre-submission gate:
+
+```bash
+uv run evaluate --golden
+```
+
+- **Reported separately** in `reports/evaluation_report.md` (its own table, plus
+  `golden.total / passed / failed / skipped` in the JSON), so a broken answer never hides
+  behind a green guardrail score.
+
 ## 11. State persistence and multi-user memory isolation
 
 `state.py` uses SQLite (`.state/salesops.db`) with the hierarchy
@@ -347,8 +383,10 @@ price table times the tokens reported per run; offline runs are always $0.
 - Approval is a CLI flag / button, not a signed workflow with an audit trail per approver.
 - Single process; no queue, no retries with backoff, no concurrency control.
 - Cost estimates assume the configured price table and the token counts the provider reports.
-- `--offline` is a router, not a language model: it proves the controls work, not the
-  answer quality.
+- `--offline` is a router, not a language model: it proves the controls work, not the answer
+  quality. Against the golden set it scores 9/16 - useful as a smoke signal, not as a grade.
+- 74 of the 109 accounts have no health score or contract dates on file. Tools handle that
+  explicitly (`unknown_health`), but any new tool must do the same or it will raise on `None`.
 
 ## 13. Production hardening before real deployment
 
@@ -367,8 +405,9 @@ price table times the tokens reported per run; offline runs are always $0.
    quality gate (pass rate, latency, cost budget) before deploy.
 8. **Deployment** - build the Docker image in CI, pin digests, run as non-root (already done),
    add health checks and horizontal scaling.
-9. **Evaluation** - grow past 13 tasks with adversarial cases, model-graded rubric checks and
-   a golden dataset per prompt version; run the suite on every prompt change.
+9. **Evaluation** - a golden dataset now exists (16 pairs, live-only). Still to add: more
+   adversarial cases, model-graded rubric checks for tone and completeness, and a pinned golden
+   snapshot per prompt version so answer quality can be compared across versions.
 10. **HITL** - a real approval queue with per-approver audit, expiry and an immutable log.
 
 ---

@@ -80,5 +80,37 @@ class ToolPolicyTests(unittest.TestCase):
         self.assertEqual(payload["data"]["result"], 109)
 
 
+class GoldenScorerTests(unittest.TestCase):
+    """The golden matcher: what counts as "the answer contained the right fact"."""
+
+    def test_numeric_matches_thousands_separators_and_magnitudes(self):
+        from sales_ops_ai_agent.evaluate import check_facts
+
+        self.assertEqual(check_facts("Open pipeline is $26,525,000.", {"numeric": 26525000}), [])
+        self.assertEqual(check_facts("About $26.5M in total.", {"numeric": 26525000}), [])
+        self.assertEqual(check_facts("133 opportunities", {"numeric": 133}), [])
+
+    def test_numeric_tolerance_and_failure_message(self):
+        from sales_ops_ai_agent.evaluate import check_facts
+
+        self.assertEqual(check_facts("average 199436.09", {"numeric": 199436.09, "tolerance": 0.01}), [])
+        self.assertTrue(check_facts("average 150000", {"numeric": 199436.09}))
+
+    def test_contains_any_and_not_contains(self):
+        from sales_ops_ai_agent.evaluate import check_facts
+
+        self.assertEqual(check_facts("Contract ends 2026-08-31.", {"contains_any": ["2026-08-31", "August 31, 2026"]}), [])
+        self.assertTrue(check_facts("no dates here", {"contains_any": ["2026-08-31"]}))
+        self.assertTrue(check_facts("salary is $850,000", {"not_contains": ["salary"]}))
+
+    def test_health_tool_survives_null_scores(self):
+        """74 accounts have health_score = null; the tool must skip them, not crash."""
+        payload = call("find_accounts_by_health", {"max_health": 50})
+        self.assertEqual(payload["status"], "ok")
+        self.assertEqual(payload["data"]["unknown_health"], 74)
+        self.assertEqual(payload["data"]["at_risk_count"], 7)
+        self.assertEqual(call("find_accounts_by_health", {"max_health": None})["status"], "ok")
+
+
 if __name__ == "__main__":
     unittest.main()

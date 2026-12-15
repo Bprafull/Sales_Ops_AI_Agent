@@ -23,7 +23,10 @@ jobs:
         run: uv sync --frozen
 
       - name: Run evaluation suite (offline, zero cost)
-        run: uv run evaluate --offline
+        run: uv run evaluate --offline --golden
+
+      # Golden pairs need a live model, so they are reported as skipped here. The
+      # pre-submission gate is: uv run evaluate --golden  (with a real key).
 
       - name: Build monitoring report
         run: uv run generate-monitoring-report

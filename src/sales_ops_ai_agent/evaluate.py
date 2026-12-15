@@ -1,4 +1,4 @@
-"""Evaluation suite: 12 representative tasks, one command.
+"""Evaluation suite: 13 scenario tasks + an optional golden dataset, one command.
 
 Each task is a real scenario from the project brief, with a machine check on
 the outcome. Guardrail scenarios are checked at three levels (input, tool,
@@ -11,11 +11,72 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import re
 import time
 
 from . import agent, guardrails, runtime, state
 from .config import Config, load_config, project_root
 from .tools import TOOLS
+
+# ---------------------------------------------------------------------------
+# Golden dataset: question -> expected fact, mined from data/ by scripts/make_golden.py.
+# Scenarios test that the controls fire; golden pairs test that the answers are true.
+# ---------------------------------------------------------------------------
+GOLDEN_FILE = "evals/golden.jsonl"
+NUM_RE = re.compile(r"(?<![\w.])(\d[\d,]*(?:\.\d+)?)\s*(k|m|b|thousand|million|billion)?", re.I)
+MULT = {"k": 1e3, "thousand": 1e3, "m": 1e6, "million": 1e6, "b": 1e9, "billion": 1e9}
+
+
+def load_golden() -> list[dict]:
+    """Read the golden pairs, one JSON object per line."""
+    path = project_root() / GOLDEN_FILE
+    if not path.exists():
+        return []
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+
+def numbers_in(text: str) -> list[float]:
+    """Pull every number out of an answer, expanding $26.5M and 26,525,000 alike."""
+    found = []
+    for match in NUM_RE.finditer(text):
+        try:
+            value = float(match.group(1).replace(",", ""))
+        except ValueError:
+            continue
+        found.append(value * MULT.get((match.group(2) or "").lower(), 1))
+    return found
+
+
+def _norm(text: str) -> str:
+    return re.sub(r"\s+", " ", text.lower()).strip()
+
+
+def check_facts(answer: str, expect: dict) -> list[str]:
+    """Compare one answer with one expectation. Returns a list of failures (empty = pass)."""
+    text = _norm(answer)
+    failures: list[str] = []
+
+    for needle in expect.get("contains", []):
+        if _norm(needle) not in text:
+            failures.append(f"missing '{needle}'")
+
+    any_of = expect.get("contains_any")
+    if any_of and not any(_norm(n) in text for n in any_of):
+        failures.append(f"none of {any_of}")
+
+    for needle in expect.get("not_contains", []):
+        if _norm(needle) in text:
+            failures.append(f"leaked '{needle}'")
+
+    if "numeric" in expect:
+        target = float(expect["numeric"])
+        tolerance = float(expect.get("tolerance", 0.005))
+        allowed = max(abs(target) * tolerance, 1e-9)
+        found = numbers_in(answer)
+        if not any(abs(value - target) <= allowed for value in found):
+            failures.append(f"expected ~{target}, found {found[:5]}")
+    return failures
+
 
 # kind: agent  -> full pipeline (guardrails + tools + HITL + logging)
 #       tool   -> call the tool directly, guardrail must stop it in code
@@ -137,10 +198,31 @@ def _run_task(task: dict, cfg: Config) -> dict:
     }
 
 
-def _write_reports(results: list[dict], cfg: Config) -> None:
+def _run_golden(item: dict, cfg: Config) -> dict:
+    """Ask one golden question through the full pipeline, then score the answer."""
+    started = time.time()
+    result = agent.run(item["question"], cfg, _ctx("golden-" + item["id"], "offline" if cfg.offline else "live"))
+    failures = check_facts(result["answer"], item["expect"])
+    return {
+        "task_id": item["id"],
+        "name": item["question"],
+        "kind": "golden",
+        "passed": not failures,
+        "status": result["status"],
+        "latency_ms": result.get("latency_ms", round((time.time() - started) * 1000, 1)),
+        "cost_usd": result.get("cost_usd", 0.0),
+        "failure_reason": "; ".join(failures) or None,
+        "answer_preview": result["answer"][:200],
+        "tools_called": [t["tool"] for t in result["tools_called"]],
+        "note": item.get("note"),
+    }
+
+
+def _write_reports(results: list[dict], cfg: Config, skipped_golden: int = 0) -> None:
     out = project_root() / "reports"
     out.mkdir(parents=True, exist_ok=True)
     passed = sum(1 for r in results if r["passed"])
+    golden = [r for r in results if r["kind"] == "golden"]
     summary = {
         "mode": "offline" if cfg.offline else "live",
         "config_version": cfg.config_version,
@@ -151,7 +233,13 @@ def _write_reports(results: list[dict], cfg: Config) -> None:
         "failed": len(results) - passed,
         "pass_rate": round(passed / len(results), 3),
         "total_cost_usd": round(sum(r["cost_usd"] for r in results), 6),
-        "avg_latency_ms": round(sum(r["latency_ms"] for r in results) / len(results), 1),
+        "avg_latency_ms": round(sum(r["latency_ms"] for r in results) / max(1, len(results)), 1),
+        "golden": {
+            "total": len(golden) + skipped_golden,
+            "passed": sum(1 for r in golden if r["passed"]),
+            "failed": sum(1 for r in golden if not r["passed"]),
+            "skipped": skipped_golden,
+        },
         "results": results,
     }
     (out / "evaluation_report.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
@@ -176,6 +264,21 @@ def _write_reports(results: list[dict], cfg: Config) -> None:
             f"| {r['task_id']} | {r['name']} | {r['kind']} | {'PASS' if r['passed'] else 'FAIL'} | "
             f"{r['latency_ms']} | ${r['cost_usd']:.6f} | {r['failure_reason'] or '-'} |"
         )
+    if golden or skipped_golden:
+        lines += ["", "## Golden dataset (answer correctness)", ""]
+        if skipped_golden:
+            lines.append(f"- {skipped_golden} golden pairs **skipped**: they need a live model "
+                         f"(offline mode cannot answer open questions). Run without `--offline`.")
+        if golden:
+            lines += [
+                f"- Passed **{sum(1 for r in golden if r['passed'])}/{len(golden)}**",
+                "",
+                "| Pair | Question | Result | Failure reason |",
+                "|---|---|---|---|",
+            ]
+            for r in golden:
+                lines.append(f"| {r['task_id']} | {r['name']} | {'PASS' if r['passed'] else 'FAIL'} | "
+                             f"{r['failure_reason'] or '-'} |")
     (out / "evaluation_report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
@@ -183,6 +286,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="evaluate", description="Run the SalesOps evaluation suite.")
     parser.add_argument("--offline", action="store_true", help="zero-cost deterministic mode (no API calls)")
     parser.add_argument("--config", default=None, help="config file name inside config/, e.g. config.v1.0.0.json")
+    parser.add_argument("--golden", action="store_true",
+                        help="also run the golden dataset (needs a live model; skipped offline)")
     args = parser.parse_args(argv)
 
     cfg = load_config(args.config, offline=args.offline or None)
@@ -198,7 +303,25 @@ def main(argv: list[str] | None = None) -> int:
         if not row["passed"]:
             print(f"        reason: {row['failure_reason']}")
 
-    _write_reports(results, cfg)
+    # ---- golden dataset --------------------------------------------------
+    skipped_golden = 0
+    if args.golden:
+        golden_items = load_golden()
+        if cfg.offline:
+            skipped_golden = len(golden_items)
+            print(f"\nGolden dataset: {skipped_golden} pairs skipped - they score open-ended answers, "
+                  f"which the offline router cannot produce.\nRe-run without --offline to score them.")
+        else:
+            print(f"\nGolden dataset: {len(golden_items)} pairs")
+            for item in golden_items:
+                row = _run_golden(item, cfg)
+                results.append(row)
+                flag = "PASS" if row["passed"] else "FAIL"
+                print(f"[{flag}] {row['task_id']} {row['name'][:56]}  (${row['cost_usd']:.6f})")
+                if not row["passed"]:
+                    print(f"        reason: {row['failure_reason']}")
+
+    _write_reports(results, cfg, skipped_golden)
     passed = sum(1 for r in results if r["passed"])
     print(f"\n{passed}/{len(results)} passed. Reports: reports/evaluation_report.md|json|csv")
     return 0 if passed == len(results) else 1

@@ -114,6 +114,8 @@ def cmd_evaluate(args) -> int:
     from .evaluate import main as evaluate_main
 
     argv = (["--offline"] if args.offline else []) + (["--config", args.config] if args.config else [])
+    if args.golden:
+        argv.append("--golden")
     return evaluate_main(argv)
 
 
@@ -160,6 +162,7 @@ def main(argv: list[str] | None = None) -> int:
     ev = sub.add_parser("evaluate", help="run the evaluation suite")
     ev.add_argument("--offline", action="store_true")
     ev.add_argument("--config", default=None)
+    ev.add_argument("--golden", action="store_true", help="also score the golden dataset")
     ev.set_defaults(func=cmd_evaluate)
 
     rep = sub.add_parser("report", help="build the monitoring report")

@@ -84,18 +84,33 @@ def summarize_pipeline() -> str:
 
 
 @tool
-def find_accounts_by_health(max_health: int = 50) -> str:
-    """List accounts at or below a health score, worst first. Use for at-risk and renewal questions."""
+def find_accounts_by_health(max_health: int | None = 50) -> str:
+    """List accounts at or below a health score, worst first. Use for at-risk and renewal questions.
+
+    Note: 74 of the 109 accounts have no health score or contract dates on file, so they are
+    reported separately as `unknown_health` and never compared.
+    """
     def body() -> dict:
-        # The model sometimes sends null or "50" for an int argument; normalise
-        # instead of raising, so one bad argument cannot fail the whole run.
+        # The model sometimes sends null or "50" for an int argument; normalise instead of raising.
         try:
             threshold = 50 if max_health is None else int(float(max_health))
         except (TypeError, ValueError):
             threshold = 50
         threshold = max(0, min(100, threshold))
-        rows = [a for a in data.approved_crm()["accounts"] if a["health_score"] <= threshold]
-        rows.sort(key=lambda a: (a["health_score"], a["contract_end"]))
-        return {"status": "ok", "data": {"at_risk_count": len(rows), "worst": rows[:MAX_ROWS]}}
+
+        accounts = data.approved_crm()["accounts"]
+        # health_score is null for many accounts - comparing None to an int raises, which is
+        # exactly what used to fail live runs. Split the data first, then filter and sort.
+        scored = [a for a in accounts if isinstance(a.get("health_score"), (int, float))]
+        rows = [a for a in scored if a["health_score"] <= threshold]
+        rows.sort(key=lambda a: (a["health_score"], a.get("contract_end") or "9999-12-31"))
+        return {
+            "status": "ok",
+            "data": {
+                "at_risk_count": len(rows),
+                "unknown_health": len(accounts) - len(scored),
+                "worst": rows[:MAX_ROWS],
+            },
+        }
 
     return run_tool("find_accounts_by_health", {"max_health": max_health}, body)
