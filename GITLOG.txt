@@ -1,4 +1,5 @@
-* f59c2f1 (HEAD -> main) docs: generate GITLOG.txt from repository history
+* b3de9ed (HEAD -> main) test: unittest smoke tests for guardrails, tool policy and sandbox
+* cca8541 docs: generate GITLOG.txt from repository history
 * 4997304 docs: README with prototype review, architecture and production hardening
 * 8b6bf4b build: dockerfile, github actions eval workflow and streamlit approval console
 * d0fd5eb feat(agent): end-to-end run pipeline and local CLI entry point

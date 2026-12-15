@@ -122,6 +122,9 @@ uv run salesops-agent runs                      # run history from SQLite
 uv run salesops-agent replay <run_id>           # print the trace artifact
 uv run salesops-agent memory-demo               # proves no cross-user leakage (free)
 
+# --- unit smoke tests (stdlib unittest, no extra dependency) ---------------
+uv run python -m unittest discover -s tests -v
+
 # --- evaluation and reporting ---------------------------------------------
 uv run evaluate --offline      # or: uv run salesops-agent evaluate --offline
 uv run evaluate                # live mode: real OpenRouter calls, costs cents
