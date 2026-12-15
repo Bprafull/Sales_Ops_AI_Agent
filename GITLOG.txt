@@ -1,4 +1,4 @@
-* b3de9ed (HEAD -> main) test: unittest smoke tests for guardrails, tool policy and sandbox
+* 78cbef1 (HEAD -> main) test: unittest smoke tests for guardrails, tool policy and sandbox
 * cca8541 docs: generate GITLOG.txt from repository history
 * 4997304 docs: README with prototype review, architecture and production hardening
 * 8b6bf4b build: dockerfile, github actions eval workflow and streamlit approval console

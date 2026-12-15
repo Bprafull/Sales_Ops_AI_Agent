@@ -1,6 +1,6 @@
 """The safe tool surface handed to the agent.
 
-Nine tools. Two of them (the internal lookups) can never execute, one
+Ten tools. Two of them (the internal lookups) can never execute, one
 (send_email) needs human approval, one (analyze_crm_data) is sandboxed.
 """
 
