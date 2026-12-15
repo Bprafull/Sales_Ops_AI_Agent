@@ -6,7 +6,9 @@ I built this because a working demo and a working system are two different thing
 
 So the interesting part of this repo is not the agent. It is everything around it.
 
-**It is not deployed.** It runs on a laptop, and it is built the way a service is built: reproducible install, versioned config, tests, guardrails that fail closed, logs you can query, and a cost number per run. That gap between "runs locally like a service" and "deployed" is listed honestly in [Known limitations](#known-limitations).
+https://bprafull.github.io/Sales_Ops_AI_Agent/
+
+It is not deployed. It runs on a laptop, and it is built the way a service is built: reproducible install, versioned config, tests, guardrails that fail closed, logs you can query, and a cost number per run. That gap between "runs locally like a service" and "deployed" is listed honestly in [Known limitations](#known-limitations).
 
 ![Architecture: the run pipeline, the code layers, and the tool surface](docs/architecture.png)
 
