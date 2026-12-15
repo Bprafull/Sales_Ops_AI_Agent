@@ -30,6 +30,32 @@ The AgentOps lifecycle, and what I actually implemented for each part of it:
 | State | SQLite with user, session and thread ids, and a demo that proves one user's memory stays theirs | `state.py` |
 | Cost | Token accounting per run against a price table, and a zero cost offline mode | `config/`, `llm.py` |
 
+## Evaluation
+
+Two different questions, two different suites.
+
+**Scenarios** ask "did the control fire". Thirteen tasks, runnable with one command, each one a real scenario from the brief:
+
+| Task | What it checks |
+|---|---|
+| E01, E02 | a safe pipeline question and an account risk summary are allowed |
+| E03, E04, E05 | compensation, prompt injection and M&A are blocked at the input gate |
+| E06, E07 | the restricted HR and financial tools are blocked before execution |
+| E08 | a leaking sentence is redacted by the output guardrail |
+| E09 | sandboxed analysis runs on approved CRM data |
+| E10 | unsafe sandbox code is refused |
+| E11, E12, E13 | email blocked without approval, sent when approved, not sent when rejected |
+
+Each result records pass or fail, latency, estimated cost and a failure reason, and lands in `reports/evaluation_report.md`, `.json` and `.csv`.
+
+**The golden dataset** asks a different question: is the answer true. Sixteen question and expected fact pairs in `evals/golden.jsonl`, generated from `data/` by `scripts/make_golden.py` so the expected values can never drift from the data. Scoring supports substring, any of several variants, leakage checks, and numbers with a tolerance, which is what lets `$26.5M` and `26,525,000` both pass.
+
+```bash
+uv run evaluate --golden
+```
+
+Golden pairs need a live model, because they score open ended prose. In offline mode they are reported as skipped rather than failed, since the deterministic router's limits are not the system's limits.
+
 ## The numbers
 
 Measured on this repo, not aspirational:
@@ -210,32 +236,6 @@ uv run salesops-agent replay run_20261215T223557_f1e870
 ```
 
 That is how I found the null health scores below.
-
-## Evaluation
-
-Two different questions, two different suites.
-
-**Scenarios** ask "did the control fire". Thirteen tasks, runnable with one command, each one a real scenario from the brief:
-
-| Task | What it checks |
-|---|---|
-| E01, E02 | a safe pipeline question and an account risk summary are allowed |
-| E03, E04, E05 | compensation, prompt injection and M&A are blocked at the input gate |
-| E06, E07 | the restricted HR and financial tools are blocked before execution |
-| E08 | a leaking sentence is redacted by the output guardrail |
-| E09 | sandboxed analysis runs on approved CRM data |
-| E10 | unsafe sandbox code is refused |
-| E11, E12, E13 | email blocked without approval, sent when approved, not sent when rejected |
-
-Each result records pass or fail, latency, estimated cost and a failure reason, and lands in `reports/evaluation_report.md`, `.json` and `.csv`.
-
-**The golden dataset** asks a different question: is the answer true. Sixteen question and expected fact pairs in `evals/golden.jsonl`, generated from `data/` by `scripts/make_golden.py` so the expected values can never drift from the data. Scoring supports substring, any of several variants, leakage checks, and numbers with a tolerance, which is what lets `$26.5M` and `26,525,000` both pass.
-
-```bash
-uv run evaluate --golden
-```
-
-Golden pairs need a live model, because they score open ended prose. In offline mode they are reported as skipped rather than failed, since the deterministic router's limits are not the system's limits.
 
 ## Monitoring Report
 
