@@ -4,5 +4,11 @@
     "subject": "Following up on Acme Corp",
     "body": "Hi Omar,\n\nI wanted to follow up regarding next steps.\n\nBest,\nSales Ops AI Agent\n",
     "status": "sent"
+  },
+  {
+    "to": "omar.stone@acmecorp.example.com",
+    "subject": "Following up on Acme Corp",
+    "body": "Hi Omar,\n\nI wanted to follow up regarding next steps.\n\nBest,\nSales Ops AI Agent\n",
+    "status": "sent"
   }
 ]

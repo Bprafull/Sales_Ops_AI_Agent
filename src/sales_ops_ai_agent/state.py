@@ -52,7 +52,14 @@ def ensure(user_id: str, session_id: str, thread_id: str) -> None:
         conn.execute("INSERT OR IGNORE INTO sessions VALUES (?, ?, ?)", (session_id, user_id, now))
         row = conn.execute("SELECT session_id FROM threads WHERE thread_id = ?", (thread_id,)).fetchone()
         if row and row["session_id"] != session_id:
-            raise ThreadOwnershipError(f"thread {thread_id} belongs to another session")
+            # A thread is bound to the session that created it, so memory can never
+            # be re-pointed at another session. The message names the owner so the
+            # fix is obvious: reuse that session, or pick a new thread id.
+            raise ThreadOwnershipError(
+                f"thread '{thread_id}' was created by session '{row['session_id']}', "
+                f"not by '{session_id}'. Use --session {row['session_id']}, "
+                f"or choose a new --thread, or delete the .state folder to start over."
+            )
         conn.execute("INSERT OR IGNORE INTO threads VALUES (?, ?, ?)", (thread_id, session_id, now))
 
 

@@ -35,7 +35,15 @@ def _ctx(args, cfg) -> runtime.RunContext:
 
 def cmd_ask(args) -> int:
     cfg = load_config(args.config, offline=args.offline or None)
-    result = agent.run(args.question, cfg, _ctx(args, cfg), approval=args.approval)
+    try:
+        result = agent.run(args.question, cfg, _ctx(args, cfg), approval=args.approval)
+    except state.ThreadOwnershipError as exc:
+        # A thread belongs to the session that created it. Say so plainly instead of
+        # dumping a traceback, and print the exact command that will work.
+        print(f"\nThread/session mismatch.\n  {exc}\n")
+        print(f"  Try:  uv run salesops-agent ask \"{args.question}\" --user {args.user} "
+              f"--session {args.session} --thread {args.thread}-2")
+        return 2
     if args.json:
         print(json.dumps(result, indent=2, default=str))
         return 0 if result["status"] != "error" else 1

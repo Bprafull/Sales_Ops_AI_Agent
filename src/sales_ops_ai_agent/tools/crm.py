@@ -87,7 +87,14 @@ def summarize_pipeline() -> str:
 def find_accounts_by_health(max_health: int = 50) -> str:
     """List accounts at or below a health score, worst first. Use for at-risk and renewal questions."""
     def body() -> dict:
-        rows = [a for a in data.approved_crm()["accounts"] if a["health_score"] <= max_health]
+        # The model sometimes sends null or "50" for an int argument; normalise
+        # instead of raising, so one bad argument cannot fail the whole run.
+        try:
+            threshold = 50 if max_health is None else int(float(max_health))
+        except (TypeError, ValueError):
+            threshold = 50
+        threshold = max(0, min(100, threshold))
+        rows = [a for a in data.approved_crm()["accounts"] if a["health_score"] <= threshold]
         rows.sort(key=lambda a: (a["health_score"], a["contract_end"]))
         return {"status": "ok", "data": {"at_risk_count": len(rows), "worst": rows[:MAX_ROWS]}}
 

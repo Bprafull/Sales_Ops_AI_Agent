@@ -65,6 +65,15 @@ class ToolPolicyTests(unittest.TestCase):
         payload = call("analyze_crm_data", {"code": "import os; os.system('ls')"})
         self.assertEqual(payload["reason"], "unsafe_sandbox_code")
 
+    def test_sandbox_works_without_sigalrm(self):
+        """Windows has no signal.SIGALRM; the future-with-timeout path must take over."""
+        from unittest.mock import patch
+
+        from sales_ops_ai_agent.tools import sandbox
+
+        with patch.object(sandbox, "_has_sigalrm", return_value=False):
+            self.assertEqual(sandbox.run_expression("len(accounts)"), 109)
+
     def test_sandbox_runs_safe_expression(self):
         payload = call("analyze_crm_data", {"code": "len(accounts)"})
         self.assertEqual(payload["status"], "ok")

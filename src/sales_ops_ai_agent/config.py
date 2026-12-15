@@ -12,6 +12,8 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from dotenv import load_dotenv
+
 
 def project_root() -> Path:
     """Project root. SALESOPS_ROOT lets Docker/tests point somewhere else."""
@@ -52,6 +54,9 @@ def load_prompt(version: str) -> str:
 
 def load_config(config_file: str | None = None, offline: bool | None = None) -> Config:
     """Load config/active.json -> the real config file, then attach its prompt."""
+    # Loading .env here (not only in the CLI) means `uv run evaluate`, `uv run
+    # generate-monitoring-report` and the UI all find OPENROUTER_API_KEY too.
+    load_dotenv(project_root() / ".env")
     cfg_dir = project_root() / "config"
     if config_file is None:
         active = json.loads((cfg_dir / "active.json").read_text())["active_config"]

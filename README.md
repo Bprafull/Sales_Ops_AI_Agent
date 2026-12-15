@@ -125,6 +125,9 @@ uv run salesops-agent memory-demo               # proves no cross-user leakage (
 # --- unit smoke tests (stdlib unittest, no extra dependency) ---------------
 uv run python -m unittest discover -s tests -v
 
+# --- prove the sandbox refuses unsafe code (works in PowerShell too) ------
+uv run python scripts/check_sandbox.py
+
 # --- evaluation and reporting ---------------------------------------------
 uv run evaluate --offline      # or: uv run salesops-agent evaluate --offline
 uv run evaluate                # live mode: real OpenRouter calls, costs cents
@@ -238,9 +241,10 @@ list, dict, tuple, any, all, float, int, str`).
 token filter rejects their names.
 
 **Enforced constraints:** `ast.parse` + node/name/call whitelist (static, before execution),
-`__builtins__` emptied, a 3 second `SIGALRM` wall clock, a 2000-character input cap, output
-serialized to JSON and truncated at 3000 characters, and a guardrail token check in
-`run_tool` before the sandbox is even entered.
+`__builtins__` emptied, a 3 second wall clock, a 2000-character input cap, output serialized to
+JSON and truncated at 3000 characters, and a guardrail token check in `run_tool` before the
+sandbox is even entered. The wall clock is `SIGALRM` on POSIX and a future-with-timeout on
+Windows and on worker threads, because `signal.alarm` does not exist there.
 
 **Remaining limitations:** this is process-level isolation, not container isolation. A
 determined attacker inside the same process is better isolated by the Docker image or by

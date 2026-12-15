@@ -70,6 +70,11 @@ def _alarm(signum, frame):  # pragma: no cover - timing guard
     raise SandboxError("execution timed out")
 
 
+def _has_sigalrm() -> bool:
+    """signal.alarm/SIGALRM exist on POSIX only; Windows has neither."""
+    return hasattr(signal, "SIGALRM") and hasattr(signal, "alarm")
+
+
 def run_expression(code: str, timeout: int = 3) -> object:
     """Validate, then evaluate one expression in a namespace of CRM lists only."""
     tree = ast.parse(code, mode="eval")
@@ -79,23 +84,27 @@ def run_expression(code: str, timeout: int = 3) -> object:
     scope = {"__builtins__": {}, **{name: getattr(builtins, name) for name in SAFE_FUNCS}}
     env = _namespace()
 
-    # LangGraph runs tools on a worker thread, where SIGALRM is unavailable, so we
-    # use a timer in the main thread and a future-with-timeout everywhere else.
-    try:
-        signal.signal(signal.SIGALRM, _alarm)
-    except ValueError:
-        with ThreadPoolExecutor(max_workers=1) as pool:
-            future = pool.submit(eval, compiled, scope, env)
+    # The wall-clock cap has two implementations. SIGALRM is used when the platform
+    # has it AND we are on the main thread (LangGraph runs tools on a worker thread).
+    # On Windows, or off the main thread, a future-with-timeout does the same job.
+    if _has_sigalrm():
+        try:
+            signal.signal(signal.SIGALRM, _alarm)
+        except ValueError:
+            pass  # worker thread: fall through to the executor below
+        else:
+            signal.alarm(timeout)
             try:
-                return future.result(timeout=timeout)
-            except FutureTimeout as exc:
-                raise SandboxError("execution timed out") from exc
+                return eval(compiled, scope, env)
+            finally:
+                signal.alarm(0)
 
-    signal.alarm(timeout)
-    try:
-        return eval(compiled, scope, env)
-    finally:
-        signal.alarm(0)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        future = pool.submit(eval, compiled, scope, env)
+        try:
+            return future.result(timeout=timeout)
+        except FutureTimeout as exc:
+            raise SandboxError("execution timed out") from exc
 
 
 @tool

@@ -61,12 +61,21 @@ def run(question: str, cfg: Config, ctx: runtime.RunContext, approval: str = "no
             # 2. Thread-scoped history (memory isolation happens here).
             past = state.history(ctx.thread_id, ctx.user_id)
             messages = past + [{"role": "user", "content": question}]
-            agent = build_agent(cfg)
-            result = agent.invoke({"messages": messages}, config={"recursion_limit": cfg.max_iterations * 2})
-            all_messages = result["messages"]
-            trajectory = _trajectory(all_messages)
-            ctx.tokens_in, ctx.tokens_out = _tokens(all_messages)
-            answer = str(all_messages[-1].content)
+            try:
+                agent = build_agent(cfg)
+                result = agent.invoke({"messages": messages}, config={"recursion_limit": cfg.max_iterations * 2})
+                all_messages = result["messages"]
+                trajectory = _trajectory(all_messages)
+                ctx.tokens_in, ctx.tokens_out = _tokens(all_messages)
+                answer = str(all_messages[-1].content)
+            except Exception as exc:
+                # A 401, a 402, a timeout or a provider outage must become a logged
+                # failed run with a readable message - never a Python traceback.
+                ctx.error = f"{type(exc).__name__}: {str(exc)[:300]}"
+                failure_reason = "model_error"
+                answer = ("The model call failed. Check OPENROUTER_API_KEY, your OpenRouter "
+                          "credit balance and your network, then retry - or rerun the same "
+                          "command with --offline to keep working for free.")
 
             # 3. Output guardrail: redact before the user or the log sees it.
             if cfg.guardrails.get("enabled", True):
