@@ -1,4 +1,6 @@
-* d1ddf14 (HEAD -> main) fix: cross-platform sandbox timeout, dotenv for every entry point, friendly thread-ownership and model-failure errors
+* 0df8262 (HEAD -> main) feat(eval): golden dataset of 16 answer-correctness pairs, generated from data/
+* ea8c7bb docs: refresh GITLOG.txt snapshot
+* d1ddf14 fix: cross-platform sandbox timeout, dotenv for every entry point, friendly thread-ownership and model-failure errors
 * 4abfa36 docs: refresh GITLOG.txt snapshot from git log
 * 78cbef1 test: unittest smoke tests for guardrails, tool policy and sandbox
 * cca8541 docs: generate GITLOG.txt from repository history
