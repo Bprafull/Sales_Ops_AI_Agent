@@ -1,4 +1,6 @@
-* 0df8262 (HEAD -> main) feat(eval): golden dataset of 16 answer-correctness pairs, generated from data/
+* 31b5647 (HEAD -> main) fix: keep logs/, traces/ and reports/ in the repo via .gitkeep
+* 46f5e0e docs: refresh GITLOG.txt snapshot
+* 0df8262 feat(eval): golden dataset of 16 answer-correctness pairs, generated from data/
 * ea8c7bb docs: refresh GITLOG.txt snapshot
 * d1ddf14 fix: cross-platform sandbox timeout, dotenv for every entry point, friendly thread-ownership and model-failure errors
 * 4abfa36 docs: refresh GITLOG.txt snapshot from git log
