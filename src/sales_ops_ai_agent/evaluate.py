@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import os
 import re
 import time
 
@@ -291,6 +292,16 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     cfg = load_config(args.config, offline=args.offline or None)
+
+    # A reviewer may run `uv run evaluate` with no .env at all. Rather than failing, fall back
+    # to the deterministic mode and say so loudly - the 13 control scenarios still mean the
+    # same thing without a model, only the answers are router-generated.
+    if not cfg.offline and not os.environ.get("OPENROUTER_API_KEY", "").startswith("sk-or-"):
+        print("No OPENROUTER_API_KEY found - falling back to OFFLINE mode.\n"
+              "  Guardrail, sandbox and HITL scenarios are unaffected; answers come from the\n"
+              "  deterministic router instead of a model. Add a key to .env for live scoring.\n")
+        cfg = load_config(args.config, offline=True)
+
     print(f"Running {len(TASKS)} tasks in {'OFFLINE' if cfg.offline else 'LIVE'} mode "
           f"(config {cfg.config_version}, prompt {cfg.prompt_version})\n")
 
