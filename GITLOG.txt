@@ -1,4 +1,6 @@
-* e3cf3bc (HEAD -> main) fix(cli): answer in offline mode when no API key is present, and say so
+* 16d560f (HEAD -> main) fix(eval): live-mode failures - CSV crash, E09 assertion, approval context, golden spec
+* 63cc3f6 docs: refresh GITLOG.txt snapshot
+* e3cf3bc fix(cli): answer in offline mode when no API key is present, and say so
 * 7a8b14c docs: refresh GITLOG.txt snapshot
 * 8085469 fix(eval): fall back to offline mode when no API key is configured
 * 801c9f5 docs: refresh GITLOG.txt snapshot
