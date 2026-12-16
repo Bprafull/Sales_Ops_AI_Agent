@@ -1,4 +1,6 @@
-* 8085469 (HEAD -> main) fix(eval): fall back to offline mode when no API key is configured
+* e3cf3bc (HEAD -> main) fix(cli): answer in offline mode when no API key is present, and say so
+* 7a8b14c docs: refresh GITLOG.txt snapshot
+* 8085469 fix(eval): fall back to offline mode when no API key is configured
 * 801c9f5 docs: refresh GITLOG.txt snapshot
 * 31b5647 fix: keep logs/, traces/ and reports/ in the repo via .gitkeep
 * 46f5e0e docs: refresh GITLOG.txt snapshot
