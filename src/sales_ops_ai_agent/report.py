@@ -9,9 +9,11 @@ success rate meaningful for a guarded system.
 from __future__ import annotations
 
 import argparse
+import csv
 import html
 import json
 from collections import Counter
+from datetime import datetime
 
 from .config import project_root
 
@@ -188,7 +190,33 @@ def main(argv: list[str] | None = None) -> int:
     out.mkdir(parents=True, exist_ok=True)
     (out / "monitoring_report.md").write_text(_md(agg), encoding="utf-8")
     (out / "dashboard.html").write_text(_html(agg, runs), encoding="utf-8")
-    print(f"Aggregated {agg['total_runs']} runs -> reports/monitoring_report.md, reports/dashboard.html")
+
+    # JSON: the same numbers for a script or a dashboard to consume.
+    payload = {"generated_at": datetime.now().isoformat(timespec="seconds"), **agg}
+    (out / "monitoring_report.json").write_text(json.dumps(payload, indent=2, default=str), encoding="utf-8")
+
+    # CSV: long format (section, metric, value) so mixed types survive a spreadsheet.
+    rows = [("headline", "total_runs", agg["total_runs"]),
+            ("headline", "success_rate", agg["success_rate"]),
+            ("headline", "failure_rate", agg["failure_rate"]),
+            ("headline", "avg_latency_ms", agg["avg_latency_ms"]),
+            ("headline", "max_latency_ms", agg["max_latency_ms"]),
+            ("headline", "total_cost_usd", agg["total_cost_usd"]),
+            ("headline", "avg_cost_usd", agg["avg_cost_usd"]),
+            ("headline", "total_tool_calls", agg["total_tool_calls"]),
+            ("headline", "guardrail_blocks", agg["guardrail_blocks"]),
+            ("headline", "output_redactions", agg["output_redactions"]),
+            ("headline", "hitl_approvals", agg["hitl_approvals"]),
+            ("headline", "hitl_rejections", agg["hitl_rejections"])]
+    rows += [("tool", tool, count) for tool, count in agg["tool_calls"].most_common()]
+    rows += [("failure_reason", reason, count) for reason, count in agg["failure_reasons"].most_common()]
+    rows += [("mode", mode, count) for mode, count in agg["modes"].items()]
+    with (out / "monitoring_report.csv").open("w", newline="", encoding="utf-8") as fh:
+        writer = csv.writer(fh)
+        writer.writerow(["section", "metric", "value"])
+        writer.writerows(rows)
+
+    print(f"Aggregated {agg['total_runs']} runs -> reports/monitoring_report.md|json|csv, reports/dashboard.html")
     print(f"Success rate {agg['success_rate']:.1%} | avg latency {agg['avg_latency_ms']} ms | "
           f"cost ${agg['total_cost_usd']:.6f} | blocks {agg['guardrail_blocks']}")
     return 0

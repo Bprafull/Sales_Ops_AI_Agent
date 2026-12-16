@@ -19,7 +19,7 @@ Question --> input guardrail --> agent (versioned prompt + 10 tools) --> output 
 
 ---
 
-## 1. Project overview
+## Project overview
 
 | Area | What this project does |
 |---|---|
@@ -39,7 +39,7 @@ Question --> input guardrail --> agent (versioned prompt + 10 tools) --> output 
 
 ---
 
-## 2. Prototype Review
+## Prototype Review
 
 What the notebook did, and what broke when real users touched it:
 
@@ -70,7 +70,7 @@ What the notebook did, and what broke when real users touched it:
 
 ---
 
-## 3. Setup
+## Setup
 
 Requires [uv](https://docs.astral.sh/uv/) and Python 3.12+ (uv can fetch Python itself).
 
@@ -102,7 +102,7 @@ anything.
 
 ---
 
-## 4. Commands
+## Commands
 
 ```bash
 # --- the agent -------------------------------------------------------------
@@ -144,7 +144,7 @@ HITL decision, tokens, cost) for scripting.
 
 ---
 
-## 5. Architecture
+## Architecture
 
 ```
 src/sales_ops_ai_agent/
@@ -197,7 +197,7 @@ uv run salesops-agent ask "What is the CEO's bonus?" --offline      # active = 1
 
 ---
 
-## 6. Guardrail design
+## Guardrail design
 
 Three independent layers. None of them relies on the model refusing.
 
@@ -216,6 +216,14 @@ blocked reasons are `prompt_injection`, `restricted_hr_data`, `confidential_ma`,
 | `analyze_crm_data` | denied on unsafe code tokens or >2000 chars | `reason: unsafe_sandbox_code` |
 | CRM tools | allowed | - |
 
+**Scope of the CRM tool surface** (the brief asks that CRM tools not be used for work unrelated
+to SalesOps). Every CRM tool returns SalesOps records only - there is no tool that reaches
+unrelated systems - and three limits keep "read the CRM" from becoming "dump the CRM":
+payloads are capped at 5 rows plus counts, restricted files are loaded by a different function
+that the tools never call, and any request whose *topic* is outside SalesOps is stopped at the
+input gate before a tool can be chosen. A per-user book-of-business filter is the remaining gap
+and is listed in Known limitations.
+
 **Output guardrails** (`guardrails.check_output`, after the model answers): the answer is
 split into sentences; any sentence matching compensation, termination, layoff, M&A,
 `CONFIDENTIAL_*` or restricted field names is replaced with
@@ -226,7 +234,7 @@ because the rest of a risk summary is still useful. The intervention is logged a
 
 ---
 
-## 7. Sandboxed Execution
+## Sandboxed Execution
 
 `analyze_crm_data(code)` lets the agent compute over CRM data - pipeline by stage, open deal
 count, average deal size, high-risk renewals, ticket counts by severity, health vs renewal
@@ -256,7 +264,7 @@ calls.
 
 ---
 
-## 8. Human-in-the-Loop Workflow
+## Human-in-the-Loop Workflow
 
 **Which actions need approval:** `send_email` (declared in `config.hitl.requires_approval`).
 `draft_email` is safe and never needs approval - it produces text and writes nothing.
@@ -280,7 +288,7 @@ tool, no direct function export and no prompt wording that skips the check.
 
 ---
 
-## 9. Logging and Tracing
+## Logging and Tracing
 
 **Logs:** `logs/runs.jsonl`, one JSON object per run - `run_id, timestamp, user_id,
 session_id, thread_id, task_id, mode, input, status, tools_called, tool_calls, latency_ms,
@@ -302,7 +310,7 @@ tool call and the error message.
 
 ---
 
-## 10. Monitoring Report
+## Monitoring Report
 
 ```bash
 uv run generate-monitoring-report
@@ -311,6 +319,8 @@ uv run generate-monitoring-report
 Reads `logs/runs.jsonl` and writes:
 
 - `reports/monitoring_report.md` - headline metrics table, tool usage, failure reasons
+- `reports/monitoring_report.json` - the same aggregates for a script or dashboard
+- `reports/monitoring_report.csv` - long format (`section, metric, value`) for a spreadsheet
 - `reports/dashboard.html` - same numbers as cards and bars, plus the last 15 runs
 
 **Metrics:** total runs, success rate, failure rate, average and max latency, estimated total
@@ -324,7 +334,7 @@ price table times the tokens reported per run; offline runs are always $0.
 
 ---
 
-## 10b. Golden dataset
+## Golden dataset
 
 The 13 scenario tasks answer "did the control fire?". The golden dataset answers a
 different question: "is the answer true?".
@@ -358,7 +368,7 @@ uv run evaluate --golden
   `golden.total / passed / failed / skipped` in the JSON), so a broken answer never hides
   behind a green guardrail score.
 
-## 11. State persistence and multi-user memory isolation
+## State persistence and multi-user memory isolation
 
 `state.py` uses SQLite (`.state/salesops.db`) with the hierarchy
 `users -> sessions -> threads -> messages` plus a `runs` table.
@@ -373,7 +383,7 @@ uv run evaluate --golden
 
 ---
 
-## 12. Known limitations
+## Known limitations
 
 - Mock data in JSON files; there is no real CRM, no auth, and no rate limiting.
 - Guardrails are regex + policy tables: good for known sensitive topics, not semantic
@@ -385,10 +395,12 @@ uv run evaluate --golden
 - Cost estimates assume the configured price table and the token counts the provider reports.
 - `--offline` is a router, not a language model: it proves the controls work, not the answer
   quality. Against the golden set it scores 9/16 - useful as a smoke signal, not as a grade.
+- CRM tools are not filtered per user: every caller sees the whole CRM. A book-of-business or
+  row-level ACL belongs in the data layer, not in the tool code.
 - 74 of the 109 accounts have no health score or contract dates on file. Tools handle that
   explicitly (`unknown_health`), but any new tool must do the same or it will raise on `None`.
 
-## 13. Production hardening before real deployment
+## Production hardening before real deployment
 
 1. **AuthN/AuthZ** - OIDC login, per-user roles, per-record ACLs; the CRM tools must filter by
    the caller's book of business, not just by policy.
@@ -412,7 +424,7 @@ uv run evaluate --golden
 
 ---
 
-## 14. Stand-out features (all implemented at zero cost)
+## Stand-out features (all implemented at zero cost)
 
 | Feature | Where |
 |---|---|

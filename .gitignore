@@ -1,13 +1,17 @@
+# environment
 .venv/
 __pycache__/
 *.pyc
 .env
 .state/
-logs/*.jsonl
-traces/*.json
-reports/*.md
-reports/*.json
-reports/*.csv
-reports/*.html
 .DS_Store
 .pytest_cache/
+
+# runtime artifacts stay out of git, but the folders themselves are tracked
+# (git cannot store an empty directory, hence the .gitkeep files)
+logs/*
+!logs/.gitkeep
+traces/*
+!traces/.gitkeep
+reports/*
+!reports/.gitkeep
