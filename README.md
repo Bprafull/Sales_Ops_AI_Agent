@@ -95,6 +95,10 @@ SALESOPS_MODEL=openai/gpt-4o-mini
 Get a key at <https://openrouter.ai/keys>. `openai/gpt-4o-mini` costs about
 $0.15 per 1M input tokens, so the 13-task suite plus a demo session stays well inside $1.
 
+**No key yet?** Both `salesops-agent ask` and `uv run evaluate` detect the missing key, say so
+once, and answer in offline mode instead of exiting with an error. Nothing is silently faked:
+the banner and the `mode` field in every log line and trace record which path ran.
+
 **Zero-cost mode.** Add `--offline` to any command (or set `SALESOPS_OFFLINE=1`). No network
 call is made; a deterministic keyword router emits the same tool calls, so guardrails, HITL,
 logging, tracing and evaluation all still run. Use it to verify the plumbing before spending

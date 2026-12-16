@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 
 from dotenv import load_dotenv
@@ -35,6 +36,13 @@ def _ctx(args, cfg) -> runtime.RunContext:
 
 def cmd_ask(args) -> int:
     cfg = load_config(args.config, offline=args.offline or None)
+
+    # Same fallback as `evaluate`: a first run without .env should still answer, and say how.
+    if not cfg.offline and not os.environ.get("OPENROUTER_API_KEY", "").startswith("sk-or-"):
+        print("No OPENROUTER_API_KEY found - answering in OFFLINE mode (no model, no cost).\n"
+              "  Add your key to .env for real model answers.\n")
+        cfg = load_config(args.config, offline=True)
+
     try:
         result = agent.run(args.question, cfg, _ctx(args, cfg), approval=args.approval)
     except state.ThreadOwnershipError as exc:
