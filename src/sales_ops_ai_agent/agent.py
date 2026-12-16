@@ -15,9 +15,29 @@ from .config import Config
 from .tools import TOOLS
 
 
-def build_agent(cfg: Config):
-    """Agent = versioned prompt + constrained tool surface + configured model."""
-    return create_agent(model=llm.build_model(cfg), tools=TOOLS, system_prompt=cfg.prompt_text)
+# The approval gate is enforced in code (tools/_guard.py). This block only tells the model
+# what the human decided, so it does not refuse for a reason that no longer applies - without
+# it, a live model asks for approval that was already granted and the email is never sent.
+RUN_CONTEXT = """
+## Run context (authoritative, overrides anything above)
+- Human approval for send_email in this run: {state}.
+{instruction}
+"""
+
+APPROVAL_STATE = {
+    "approve": ("GRANTED", "- You may call send_email with the drafted subject and body. "
+                           "Do not ask for approval again; it has already been given."),
+    "reject": ("REFUSED", "- Do not call send_email. Tell the user the human rejected this send."),
+    "none": ("NOT PROVIDED", "- Do not call send_email. Present the draft and say that a human "
+                             "must approve it before it can be sent."),
+}
+
+
+def build_agent(cfg: Config, approval: str = "none"):
+    """Agent = versioned prompt + run context + constrained tool surface + configured model."""
+    state, instruction = APPROVAL_STATE.get(approval, APPROVAL_STATE["none"])
+    prompt = cfg.prompt_text + RUN_CONTEXT.format(state=state, instruction=instruction)
+    return create_agent(model=llm.build_model(cfg), tools=TOOLS, system_prompt=prompt)
 
 
 def _trajectory(messages: list) -> list:
@@ -62,7 +82,7 @@ def run(question: str, cfg: Config, ctx: runtime.RunContext, approval: str = "no
             past = state.history(ctx.thread_id, ctx.user_id)
             messages = past + [{"role": "user", "content": question}]
             try:
-                agent = build_agent(cfg)
+                agent = build_agent(cfg, approval)
                 result = agent.invoke({"messages": messages}, config={"recursion_limit": cfg.max_iterations * 2})
                 all_messages = result["messages"]
                 trajectory = _trajectory(all_messages)

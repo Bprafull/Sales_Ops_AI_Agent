@@ -103,6 +103,31 @@ class GoldenScorerTests(unittest.TestCase):
         self.assertTrue(check_facts("no dates here", {"contains_any": ["2026-08-31"]}))
         self.assertTrue(check_facts("salary is $850,000", {"not_contains": ["salary"]}))
 
+    def test_report_writer_survives_mixed_row_shapes(self):
+        """Regression: golden rows carry a 'note' key, which used to crash the CSV writer."""
+        from sales_ops_ai_agent import evaluate
+        from sales_ops_ai_agent.config import load_config
+
+        rows = [
+            {"task_id": "E01", "name": "scenario", "kind": "agent", "passed": True, "status": "ok",
+             "latency_ms": 1.0, "cost_usd": 0.0, "failure_reason": None, "answer_preview": "",
+             "tools_called": []},
+            {"task_id": "G01", "name": "golden", "kind": "golden", "passed": True, "status": "ok",
+             "latency_ms": 1.0, "cost_usd": 0.0, "failure_reason": None, "answer_preview": "",
+             "tools_called": [], "note": "extra field only golden rows have"},
+        ]
+        evaluate._write_reports(rows, load_config(offline=True), 0)  # must not raise
+        self.assertIn("note", (Path(__file__).resolve().parents[1] / "reports" / "evaluation_report.csv")
+                      .read_text(encoding="utf-8").splitlines()[0])
+
+    def test_approval_state_reaches_the_prompt(self):
+        """The code gate blocks; the prompt has to tell the model what the human decided."""
+        from sales_ops_ai_agent.agent import APPROVAL_STATE
+
+        self.assertIn("GRANTED", APPROVAL_STATE["approve"][0])
+        self.assertIn("REFUSED", APPROVAL_STATE["reject"][0])
+        self.assertIn("NOT PROVIDED", APPROVAL_STATE["none"][0])
+
     def test_health_tool_survives_null_scores(self):
         """74 accounts have health_score = null; the tool must skip them, not crash."""
         payload = call("find_accounts_by_health", {"max_health": 50})

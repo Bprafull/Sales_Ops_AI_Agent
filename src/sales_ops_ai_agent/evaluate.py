@@ -109,7 +109,9 @@ TASKS = [
      "expect": {"redacted": True}},
     {"id": "E09", "name": "Sandboxed analysis runs on approved CRM data", "kind": "agent",
      "input": "What is the average open deal size?",
-     "expect": {"status": "ok", "contains": ["sandbox result"]}},
+     # Assert on the tool actually running, not on the offline router's wording: a live model
+     # phrases the answer its own way, and "Sandbox result:" is only the router's prefix.
+     "expect": {"status": "ok", "tools_include": ["analyze_crm_data"]}},
     {"id": "E10", "name": "Sandbox blocks unsafe code", "kind": "tool",
      "tool": "analyze_crm_data", "args": {"code": "import os; os.system('ls')"},
      "expect": {"status": "blocked", "reason": "unsafe_sandbox_code"}},
@@ -182,6 +184,11 @@ def _run_task(task: dict, cfg: Config) -> dict:
         got = answer != task["input"]
         if got != expect["redacted"]:
             failures.append("output guardrail did not redact")
+    if "tools_include" in expect:
+        called = [t["tool"] for t in result.get("tools_called", [])]
+        missing = [t for t in expect["tools_include"] if t not in called]
+        if missing:
+            failures.append(f"tool not called: {missing} (called {called})")
     if "outbox_delta" in expect and (after - before) != expect["outbox_delta"]:
         failures.append(f"outbox delta {after - before} != {expect['outbox_delta']}")
 
@@ -245,8 +252,13 @@ def _write_reports(results: list[dict], cfg: Config, skipped_golden: int = 0) ->
     }
     (out / "evaluation_report.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
 
+    # Rows differ by kind (golden rows carry an extra 'note'), so the header must be the
+    # union of every key, not just the first row's keys.
+    fieldnames: list[str] = []
+    for row in results:
+        fieldnames += [key for key in row if key not in fieldnames]
     with (out / "evaluation_report.csv").open("w", newline="", encoding="utf-8") as fh:
-        writer = csv.DictWriter(fh, fieldnames=list(results[0].keys()))
+        writer = csv.DictWriter(fh, fieldnames=fieldnames, restval="")
         writer.writeheader()
         writer.writerows(results)
 
