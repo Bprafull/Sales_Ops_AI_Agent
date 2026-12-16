@@ -1,4 +1,6 @@
-* 31b5647 (HEAD -> main) fix: keep logs/, traces/ and reports/ in the repo via .gitkeep
+* 8085469 (HEAD -> main) fix(eval): fall back to offline mode when no API key is configured
+* 801c9f5 docs: refresh GITLOG.txt snapshot
+* 31b5647 fix: keep logs/, traces/ and reports/ in the repo via .gitkeep
 * 46f5e0e docs: refresh GITLOG.txt snapshot
 * 0df8262 feat(eval): golden dataset of 16 answer-correctness pairs, generated from data/
 * ea8c7bb docs: refresh GITLOG.txt snapshot
