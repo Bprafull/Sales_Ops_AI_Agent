@@ -15,8 +15,17 @@ from pathlib import Path
 from .config import project_root
 from .runtime import RunContext
 
+# Regex redaction is best-effort: it catches well-formed keys, emails, card-like and
+# SSN-like numbers and money figures. It will miss secrets in unusual formats, which is
+# why prompts that trip the input guardrail are never persisted verbatim (see agent.py).
 SECRET_PATTERNS = [
     (re.compile(r"sk-or-v1-[A-Za-z0-9\-_]+"), "sk-or-v1-***"),
+    (re.compile(r"\bsk-[A-Za-z0-9\-_]{16,}"), "sk-***"),
+    (re.compile(r"(?i)\bbearer\s+[A-Za-z0-9\-._~+/]+=*"), "Bearer ***"),
+    (re.compile(r"\b(ghp|gho|github_pat|xox[abp])_[A-Za-z0-9_]{10,}"), "***token***"),
+    (re.compile(r"\b\d{3}-\d{2}-\d{4}\b"), "***-**-****"),
+    (re.compile(r"\b(?:\d[ -]?){13,16}\b"), "****card****"),
+    (re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}"), "***@***"),
     (re.compile(r"\$[\d,]+"), "$***"),
 ]
 SECRET_KEYS = {"salary_usd", "equity_bonus_usd", "performance_status", "api_key", "authorization"}
@@ -92,7 +101,7 @@ def write_trace(ctx: RunContext, *, user_input: str, trajectory: list, answer: s
         "prompt_version": prompt_version,
         "input": redact(user_input),
         "trajectory": _clean(trajectory),
-        "tools_called": ctx.tools_called,
+        "tools_called": _clean(ctx.tools_called),
         "guardrail_events": ctx.guardrail_events,
         "hitl_decision": ctx.hitl_decision,
         "final_output": redact(answer),

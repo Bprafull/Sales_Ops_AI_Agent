@@ -26,7 +26,11 @@ class RunContext:
     session_id: str = "default"
     thread_id: str = "default"
     mode: str = "live"  # "live" (OpenRouter) or "offline" (zero-cost router)
+    # Set ONLY by hitl.execute_decision after a human confirmed a staged payload hash.
+    # A chat/agent run always leaves these at their defaults, so send_email is blocked there.
     approval: str = "none"  # "approve" | "reject" | "none"
+    approved_payload_hash: str | None = None
+    staged_drafts: list = field(default_factory=list)
     task_id: str | None = None
     started_at: float = field(default_factory=time.time)
     tools_called: list = field(default_factory=list)
