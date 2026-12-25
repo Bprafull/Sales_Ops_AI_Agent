@@ -117,7 +117,7 @@ def run_expression(code: str, timeout: int = 3) -> object:
     """
     tree = ast.parse(code, mode="eval")
     _check(tree)
-    request = json.dumps({"code": code, "env": _namespace(), "cpu_s": timeout, "mem_mb": MAX_MEMORY_MB},
+    request = json.dumps({"code": code, "env": _namespace(), "cpu_s": timeout + 1, "mem_mb": MAX_MEMORY_MB},
                          default=str)
     try:
         proc = subprocess.run(
@@ -126,8 +126,8 @@ def run_expression(code: str, timeout: int = 3) -> object:
         )
     except subprocess.TimeoutExpired as exc:  # subprocess.run kills the child before raising
         raise SandboxError("execution timed out (worker process killed)") from exc
-    if proc.returncode != 0 or not proc.stdout:
-        raise SandboxError(f"worker exited abnormally (code {proc.returncode})")
+    if proc.returncode in (-9, -24):
+        raise SandboxError("execution timed out (worker killed by resource limit)")
     try:
         reply = json.loads(proc.stdout)
     except json.JSONDecodeError as exc:
