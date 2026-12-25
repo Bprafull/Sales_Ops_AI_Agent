@@ -18,7 +18,7 @@ def run_tool(name: str, args: dict, body: Callable[[], dict]) -> str:
     ctx = runtime.current()
 
     # 1. Guardrail first: the tool body has not run yet.
-    decision = guardrails.check_tool(name, args, ctx.approval)
+    decision = guardrails.check_tool(name, args, ctx.approval, ctx.approved_payload_hash)
     if not decision.allowed:
         ctx.guardrail("tool", decision.as_dict())
         ctx.tool_called(name, args, "blocked", 0.0)

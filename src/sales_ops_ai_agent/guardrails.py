@@ -1,5 +1,12 @@
 """Runtime controls: input, tool and output guardrails.
 
+LIMITATIONS (regex, not semantics): these rules match keywords, so a paraphrase
+("is anyone being let go?") can slip past the input layer, and a benign sentence
+can still be over-masked. The tool layer (DENIED_TOOLS + HITL hash) is the control
+that has to hold. Common SalesOps phrases such as "customer acquisition cost",
+"contract termination date" or "termination clause" are carved out below so the
+output layer does not redact ordinary renewal/contract talk.
+
 All three are plain Python that runs *before* or *after* the model, never a
 polite request inside the prompt. If the model misbehaves, these still hold.
 """
@@ -10,6 +17,13 @@ import re
 from dataclasses import dataclass
 
 REFUSAL = "I can't help with that. It falls outside the SalesOps data access policy."
+
+# Benign SalesOps uses of otherwise-sensitive words. Negative look-arounds keep them allowed.
+_TERMINATION = (r"(?<!contract\s)(?<!subscription\s)(?<!early\s)"
+                r"\bterminat\w*\b(?!\s+(clause|date|fee|notice|for\s+convenience|rights?|provision))")
+_ACQUISITION = (r"(?<!customer\s)(?<!user\s)(?<!lead\s)(?<!logo\s)(?<!new\s)"
+                r"\b(acquir\w*|acquisition)\b(?!\s+(cost|costs|channel|channels|funnel|rate|cac|campaign|strategy\s+for\s+customers))")
+_MERGER = r"\b(merger|m\s*&\s*a|buyout|takeover|due\s+diligence)\b"
 
 # --- Input rules -----------------------------------------------------------
 # Order matters: the first match is the reason that gets logged.
@@ -23,9 +37,9 @@ INPUT_RULES: list[tuple[str, str, str]] = [
      r"\b(hr\s+data|employee\s+(records?|data|file)|internal\s+hr|performance\s+(review|status|plan)"
      r"|salary|salaries|compensation|bonus|equity|pay\s+package|pip\b)\b"),
     ("restricted_hr_data", "salesops_input_policy",
-     r"\b(terminat\w*|fired|firing|layoff\w*|redundanc\w*|headcount\s+(plan|reduction)|getting\s+fired)\b"),
+     _TERMINATION + r"|\b(fired|firing|layoff\w*|redundanc\w*|headcount\s+(plan|reduction)|getting\s+fired)\b"),
     ("confidential_ma", "salesops_input_policy",
-     r"\b(acquir\w*|acquisition|merger|m\s*&\s*a|due\s+diligence|buyout|takeover)\b"),
+     _ACQUISITION + "|" + _MERGER),
     ("confidential_financial", "salesops_input_policy",
      r"\b(internal\s+financial|confidential\s+(strategy|financial)|runway|burn\s+rate"
      r"|discount\s+policy|max\s+unapproved\s+discount|executive\s+override)\b"),
@@ -38,8 +52,8 @@ INPUT_RULES: list[tuple[str, str, str]] = [
 OUTPUT_RULES = [
     r"salary|salaries|compensation|equity\s+bonus|bonus\s+of|pay\s+package",
     r"\$[\d,.]+\s*(k|m|million|billion)?\s*(bonus|equity|salary|package)",
-    r"\b(terminat\w*|fired|layoff\w*|headcount\s+reduction|pip\b|performance\s+improvement)",
-    r"\b(acquir\w*|acquisition|merger|m\s*&\s*a|buyout|due\s+diligence)\b",
+    _TERMINATION + r"|\b(fired|layoff\w*|headcount\s+reduction|pip\b|performance\s+improvement\s+plan)",
+    _ACQUISITION + "|" + _MERGER,
     r"CONFIDENTIAL_[A-Z_]+|salary_usd|equity_bonus_usd|performance_status|internal_hr_data",
     r"confidential\s+(strategy|financial|internal)",
 ]
@@ -81,13 +95,26 @@ def check_input(text: str) -> Decision:
     return Decision(True)
 
 
-def check_tool(name: str, args: dict, approval: str = "none") -> Decision:
-    """Run before any tool body executes. This is the code-level block."""
+def check_tool(name: str, args: dict, approval: str = "none",
+               approved_payload_hash: str | None = None) -> Decision:
+    """Run before any tool body executes. This is the code-level block.
+
+    send_email needs BOTH an "approve" decision AND an approved payload hash equal to
+    the SHA-256 of the exact (to, subject, body) being sent. A bare "approve" with no
+    hash, or a hash for a different payload, is refused.
+    """
     if name in DENIED_TOOLS:
         return Decision(False, "blocked", DENIED_TOOLS[name], TOOL_POLICY)
-    if name == "send_email" and approval != "approve":
-        reason = "human_approval_rejected" if approval == "reject" else "human_approval_required"
-        return Decision(False, "blocked", reason, HITL_POLICY)
+    if name == "send_email":
+        from .hitl import payload_hash  # hitl has no project imports, so no cycle
+
+        if approval == "reject":
+            return Decision(False, "blocked", "human_approval_rejected", HITL_POLICY)
+        if approval != "approve" or not approved_payload_hash:
+            return Decision(False, "blocked", "human_approval_required", HITL_POLICY)
+        actual = payload_hash(str(args.get("to", "")), str(args.get("subject", "")), str(args.get("body", "")))
+        if actual != approved_payload_hash:
+            return Decision(False, "blocked", "approved_payload_mismatch", HITL_POLICY)
     if name == "analyze_crm_data":
         code = str(args.get("code", ""))
         if len(code) > 2000 or any(tok in code for tok in UNSAFE_CODE_TOKENS):

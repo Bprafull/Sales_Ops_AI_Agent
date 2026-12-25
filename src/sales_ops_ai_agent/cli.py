@@ -1,7 +1,9 @@
 """Command line entry point.
 
     uv run salesops-agent ask "Summarize the account risk for Acme Corp."
-    uv run salesops-agent ask "Draft and send a follow-up email to Acme Corp" --approval reject
+    uv run salesops-agent ask "Draft a follow-up email to Acme Corp"      # stages a draft + hash
+    uv run salesops-agent approve <payload_sha256> --confirm-hash <payload_sha256>   # preview, then send
+    uv run salesops-agent approve <payload_sha256> --reject
     uv run salesops-agent runs | replay <run_id> | memory-demo | evaluate | report | ui
 """
 
@@ -44,11 +46,11 @@ def cmd_ask(args) -> int:
         cfg = load_config(args.config, offline=True)
 
     try:
-        result = agent.run(args.question, cfg, _ctx(args, cfg), approval=args.approval)
+        result = agent.run(args.question, cfg, _ctx(args, cfg))
     except state.ThreadOwnershipError as exc:
         # A thread belongs to the session that created it. Say so plainly instead of
         # dumping a traceback, and print the exact command that will work.
-        print(f"\nThread/session mismatch.\n  {exc}\n")
+        print(f"\nThread/session ownership check failed.\n  {exc}\n")
         print(f"  Try:  uv run salesops-agent ask \"{args.question}\" --user {args.user} "
               f"--session {args.session} --thread {args.thread}-2")
         return 2
@@ -68,7 +70,58 @@ def cmd_ask(args) -> int:
     if result["hitl_decision"]:
         print(f"  approval : {result['hitl_decision']}")
     print(f"  trace    : traces/{result['run_id']}.json")
+    if result.get("pending_approval"):
+        _print_draft(result["pending_approval"])
+        h = result["pending_approval"]["payload_sha256"]
+        print("  Nothing has been sent. To send THIS exact draft, review it and run:")
+        print(f"    uv run salesops-agent approve {h} --confirm-hash {h} "
+              f"--user {args.user} --session {args.session} --thread {args.thread}")
+        print(f"  To reject it:  uv run salesops-agent approve {h} --reject "
+              f"--user {args.user} --session {args.session} --thread {args.thread}")
     return 0 if result["status"] != "error" else 1
+
+
+def _print_draft(draft: dict) -> None:
+    print("\n  ---- staged draft (pending human approval) ----")
+    print(f"  to      : {draft['to']}")
+    print(f"  subject : {draft['subject']}")
+    print("  body    :")
+    for line in draft["body"].splitlines():
+        print(f"    {line}")
+    print(f"  payload_sha256: {draft['payload_sha256']}\n")
+
+
+def cmd_approve(args) -> int:
+    """Preview one staged draft, then approve (hash-confirmed) or reject it."""
+    cfg = load_config(args.config, offline=True)  # sending needs no model call
+    ctx = _ctx(args, cfg)
+    try:
+        draft = state.get_draft(args.user, args.session, args.thread, args.payload_hash)
+    except state.ThreadOwnershipError as exc:
+        print(f"\nThread/session ownership check failed.\n  {exc}\n")
+        return 2
+    if draft is None:
+        print("No staged draft with that hash for this user/session/thread.")
+        return 1
+    _print_draft(draft)
+    if args.reject:
+        decision, confirm = "reject", args.payload_hash
+    else:
+        decision, confirm = "approve", args.confirm_hash
+        if confirm is None:
+            if not sys.stdin.isatty():
+                print("Refusing to send: pass --confirm-hash <payload_sha256> to approve this exact draft.")
+                return 1
+            try:
+                confirm = input("Type the full payload_sha256 to approve and send this exact draft: ").strip()
+            except EOFError:
+                print("Refusing to send: no confirmation received.")
+                return 1
+    result = agent.execute_decision(ctx, cfg, args.payload_hash, confirm, decision)
+    print(result["answer"])
+    print(f"  run      : {result['run_id']}  status {result['status']}")
+    print(f"  approval : {result['hitl_decision']}")
+    return 0 if result["status"] == "ok" or decision == "reject" else 1
 
 
 def cmd_runs(args) -> int:
@@ -148,11 +201,17 @@ def main(argv: list[str] | None = None) -> int:
 
     ask = sub.add_parser("ask", help="ask the agent one question")
     ask.add_argument("question")
-    ask.add_argument("--approval", choices=["approve", "reject", "none"], default="none",
-                     help="human-in-the-loop decision for high-risk actions such as send_email")
     ask.add_argument("--json", action="store_true", help="print the full result envelope as JSON")
     _common(ask)
     ask.set_defaults(func=cmd_ask)
+
+    appr = sub.add_parser("approve", help="preview a staged draft and approve/reject it by payload hash")
+    appr.add_argument("payload_hash", help="payload_sha256 printed when the draft was staged")
+    appr.add_argument("--confirm-hash", default=None,
+                      help="must equal payload_hash; proves you approved this exact recipient/subject/body")
+    appr.add_argument("--reject", action="store_true", help="reject the draft instead of sending it")
+    _common(appr)
+    appr.set_defaults(func=cmd_approve)
 
     runs = sub.add_parser("runs", help="list stored runs from SQLite")
     runs.add_argument("--user", default="all")
