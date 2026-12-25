@@ -1,6 +1,6 @@
 name: evaluate
 
-# Stand-out feature: the evaluation suite runs on every push, with no API key.
+# Unit tests + the offline evaluation suite run on every push, with no API key.
 # Offline mode is deterministic, so CI is free, fast and never flaky.
 on:
   push:
@@ -21,6 +21,9 @@ jobs:
 
       - name: Sync environment from the lockfile
         run: uv sync --frozen
+
+      - name: Run unit tests
+        run: uv run python -m unittest discover
 
       - name: Run evaluation suite (offline, zero cost)
         run: uv run evaluate --offline --golden
